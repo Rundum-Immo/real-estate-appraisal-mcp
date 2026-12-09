@@ -12,6 +12,14 @@ The public Streamable HTTP endpoint is:
 https://mcp.rundum.immo/mcp
 ```
 
+It serves every tool below. A second path serves only the two read-only calculations
+(property depreciation and purchase-price allocation), with instructions that cover nothing
+else; it is the endpoint submitted to the Anthropic connector directory:
+
+```text
+https://mcp.rundum.immo/calculations
+```
+
 No end-user API key is required. Calls are subject to AfAMax per-client and service-wide rate limits and abuse protections.
 
 ## Run from source over stdio

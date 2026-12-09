@@ -19,9 +19,18 @@ import { loadConfig, type AppConfig } from "../config/env.js";
 import type { Logger } from "../observability/logger.js";
 import type { AppraisalProvider } from "../providers/appraisal-provider.js";
 import { packageVersion } from "../version.js";
-import { createServer } from "../server.js";
+import { createServer, type ToolProfile } from "../server.js";
 
 const maxRequestBytes = 64 * 1024;
+/**
+ * `/mcp` serves every tool and backs the released ChatGPT app and the MCP Registry entry;
+ * `/calculations` serves only the two read-only calculations for the Anthropic connector
+ * directory.
+ */
+const profileByPath: Record<string, ToolProfile> = {
+  "/mcp": "full",
+  "/calculations": "listing",
+};
 const corsHeaders = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
@@ -103,6 +112,7 @@ class RequestBodyError extends Error {
 function buildMcpHandler(
   provider: AppraisalProvider,
   logger: Logger,
+  profile: ToolProfile,
 ): McpHttpHandler {
   return createMcpHandler(
     (context) => {
@@ -113,6 +123,7 @@ function buildMcpHandler(
         provider,
         logger,
         requestContext: clientIp ? { clientIp } : {},
+        profile,
       });
     },
     {
@@ -130,11 +141,16 @@ export function createHttpServer({
   provider,
 }: HttpServerDependencies) {
   const validateHost = hostHeaderValidation(config.publicHosts);
-  const mcpHandler = buildMcpHandler(provider, logger);
-  const nodeHandler = toNodeHandler(mcpHandler, {
-    onerror: (error) =>
-      logger.error("http_adapter_error", { errorType: error.name }),
-  });
+  const mcpHandlers = new Map(
+    Object.entries(profileByPath).map(([path, profile]) => {
+      const mcpHandler = buildMcpHandler(provider, logger, profile);
+      const nodeHandler = toNodeHandler(mcpHandler, {
+        onerror: (error) =>
+          logger.error("http_adapter_error", { errorType: error.name }),
+      });
+      return [path, { mcpHandler, nodeHandler }] as const;
+    }),
+  );
 
   const server = createNodeServer(async (request, response) => {
     Object.entries(corsHeaders).forEach(([key, value]) =>
@@ -159,7 +175,8 @@ export function createHttpServer({
       });
       return;
     }
-    if (pathname !== "/mcp") {
+    const nodeHandler = mcpHandlers.get(pathname)?.nodeHandler;
+    if (!nodeHandler) {
       sendJson(response, 404, { error: "Not found" });
       return;
     }
@@ -217,7 +234,14 @@ export function createHttpServer({
     }
   });
 
-  return { server, closeMcpHandler: () => mcpHandler.close() };
+  return {
+    server,
+    closeMcpHandler: async () => {
+      await Promise.all(
+        [...mcpHandlers.values()].map(({ mcpHandler }) => mcpHandler.close()),
+      );
+    },
+  };
 }
 
 async function main(): Promise<void> {

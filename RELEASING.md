@@ -2,7 +2,9 @@
 
 This runbook covers releases of both supported transports:
 
-- the hosted Streamable HTTP server at `https://mcp.rundum.immo/mcp`
+- the hosted Streamable HTTP server at `https://mcp.rundum.immo/mcp` (all tools)
+  and `https://mcp.rundum.immo/calculations` (the two calculations only, submitted
+  to the Anthropic connector directory)
 - the stdio package `@rundum-immo/real-estate-appraisal-mcp`
 
 The release order is intentional: prepare and verify one commit, deploy that
@@ -83,8 +85,20 @@ production.
 3. Manually deploy the release commit from the configured `main` branch.
 4. Confirm the container is healthy and inspect its startup logs.
 5. Verify `https://mcp.rundum.immo/health` reports the new version.
-6. Connect an MCP client to `https://mcp.rundum.immo/mcp`, list both tools, and
-   complete one call to each tool.
+6. Connect an MCP client to `https://mcp.rundum.immo/mcp`, list all five tools,
+   and complete one call to each calculation tool.
+7. Connect an MCP client to `https://mcp.rundum.immo/calculations` and confirm
+   it lists only `calculate_property_depreciation` and
+   `calculate_purchase_price_allocation`, and that its instructions and tool
+   descriptions mention no prices, appointments or whether an appraisal pays
+   off. The result's `disclaimer` comes from AfAMax: before (re-)submitting
+   this path to a directory, confirm a live depreciation result in German and
+   English carries no offer (fixed in AfAMax by afamax-788).
+
+The released ChatGPT app and the MCP Registry entry are bound to `/mcp`, and
+OpenAI re-reviews any change to an approved tool definition. If
+`tests/__snapshots__/full-profile.json` changed in this release, that change
+must be intended.
 
 If production verification fails, roll back to the previous healthy Coolify
 deployment. Do not publish the npm package or Git tag.

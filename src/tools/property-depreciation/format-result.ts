@@ -2,6 +2,7 @@ import type { PropertyDepreciationOutput } from "../../contracts/property-deprec
 import {
   formatClosingAttributionLine,
   formatSourceLine,
+  type ResultTextOptions,
 } from "../format-attribution.js";
 
 const eur = new Intl.NumberFormat("en", {
@@ -12,6 +13,7 @@ const eur = new Intl.NumberFormat("en", {
 
 export function formatPropertyDepreciationResult(
   result: PropertyDepreciationOutput,
+  { closingAttribution }: ResultTextOptions = { closingAttribution: true },
 ): string {
   const valueSource =
     result.results.buildingValueSource === "actual" ? "provided" : "assumed";
@@ -44,6 +46,8 @@ export function formatPropertyDepreciationResult(
     lines.push("The tax rate was assumed.");
   }
   lines.push(result.disclaimer);
-  lines.push(formatClosingAttributionLine(result.attribution));
+  if (closingAttribution) {
+    lines.push(formatClosingAttributionLine(result.attribution));
+  }
   return lines.join("\n");
 }

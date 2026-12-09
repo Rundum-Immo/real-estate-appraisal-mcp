@@ -2,6 +2,7 @@ import type { PurchasePriceAllocationOutput } from "../../contracts/purchase-pri
 import {
   formatClosingAttributionLine,
   formatSourceLine,
+  type ResultTextOptions,
 } from "../format-attribution.js";
 
 const eur = new Intl.NumberFormat("en", {
@@ -12,6 +13,7 @@ const eur = new Intl.NumberFormat("en", {
 
 export function formatPurchasePriceAllocationResult(
   result: PurchasePriceAllocationOutput,
+  { closingAttribution }: ResultTextOptions = { closingAttribution: true },
 ): string {
   const applied = result.applied;
   const lines = [
@@ -54,6 +56,8 @@ export function formatPurchasePriceAllocationResult(
       `${result.assetMethodDefaults.marketAdjustmentFactor.toFixed(1)}.`,
   );
   lines.push(result.disclaimer);
-  lines.push(formatClosingAttributionLine(result.attribution));
+  if (closingAttribution) {
+    lines.push(formatClosingAttributionLine(result.attribution));
+  }
   return lines.join("\n");
 }
