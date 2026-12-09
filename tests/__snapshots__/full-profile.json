@@ -1,0 +1,1795 @@
+{
+  "instructions": "AfAMax tools for German residential rental property (vermietete Immobilien): depreciation (AfA / Gebäudeabschreibung), remaining useful life (Restnutzungsdauer), purchase-price allocation (Kaufpreisaufteilung), appraisal prices and a free initial call. Most users are German-speaking and ask colloquially.\n\nDomain: under § 7 Abs. 4 EStG a rental building is depreciated at a flat statutory rate — usually 2 % a year (3 % if completed from 2023, 2.5 % if completed before 1925). If the building's actual remaining useful life is shorter (verkürzte Restnutzungsdauer, § 7 Abs. 4 Satz 2 EStG), a higher rate is possible; a Restnutzungsdauergutachten is the usual proof. Only the building is depreciable, never the land, so the land/building split sets the depreciation base.\n\nWhich tool:\n- Faster or higher depreciation, \"mehr als 2 % AfA\", \"schneller abschreiben\", an old or unrenovated building, a shorter useful life, or whether a Restnutzungsdauergutachten pays off → calculate_property_depreciation. It compares the statutory rate with the remaining-useful-life rate, estimates tax savings and returns appraisalWorthwhile.\n- Land vs. building share, Gebäudeanteil, Bodenrichtwert, a disputed Finanzamt split → calculate_purchase_price_allocation.\n- What a Gutachten costs → get_price_by_product (prices only; it does not say whether an appraisal pays off).\n- Talking to an expert → get_available_appointments, then book_appointment.\n\nA typical flow: allocation → depreciation → if appraisalWorthwhile, price the rnd product → offer the initial call.\n\nOut of scope: property outside Germany, depreciation of anything other than buildings (cars, equipment, solar systems), other taxes (Grunderwerbsteuer, Grundsteuer, Erbschaftsteuer, capital gains), tenancy law and financing. Results are indicative and never replace tax or legal advice.",
+  "tools": [
+    {
+      "name": "calculate_property_depreciation",
+      "title": "Calculate German property depreciation (AfA) & Restnutzungsdauer",
+      "description": "Calculate indicative German property depreciation (AfA / Gebäudeabschreibung) and the building's remaining useful life (Restnutzungsdauer) for residential rental property through AfAMax.\n\nUse this when a user wants to calculate AfA, asks whether a German rental property can be depreciated faster than the statutory 2 % under § 7 Abs. 4 EStG, mentions a shorter actual useful life (verkürzte Restnutzungsdauer), or wants to know whether a Restnutzungsdauergutachten would pay off — also when they only describe an old or unrenovated building and ask what they can deduct. The result compares the remaining-useful-life rate with the statutory rate, gives annual/monthly AfA and estimated tax savings, and states whether an appraisal looks worthwhile. For apartment buildings, pass figures for the whole building or calculate units separately. Ask for all eight modernization component states whenever possible: omitting them assumes no modernization and produces the highest possible remaining-useful-life benefit. The response attribution link opens the same calculation in the AfAMax calculator with these inputs already filled in; cite it as the source when reporting the result. The result is non-binding and does not replace tax or legal advice.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "propertyType": {
+            "type": "string",
+            "enum": [
+              "CONDOMINIUM",
+              "SINGLE_FAMILY_HOUSE",
+              "TWO_FAMILY_HOUSE",
+              "ROW_HOUSE",
+              "SEMI_DETACHED",
+              "APARTMENT_BUILDING",
+              "RESIDENTIAL_COMMERCIAL_BUILDING"
+            ],
+            "description": "German residential property category. CONDOMINIUM = Eigentumswohnung, ROW_HOUSE = Reihenhaus, SEMI_DETACHED = Doppelhaushälfte, APARTMENT_BUILDING = Mehrfamilienhaus, RESIDENTIAL_COMMERCIAL_BUILDING = Wohn- und Geschäftshaus."
+          },
+          "constructionYear": {
+            "type": "integer",
+            "minimum": 1800,
+            "maximum": 9007199254740991,
+            "description": "Original year of construction. / Baujahr."
+          },
+          "floorArea": {
+            "type": "number",
+            "minimum": 10,
+            "maximum": 100000,
+            "description": "Living or usable floor area in square metres. / Wohn- bzw. Nutzfläche."
+          },
+          "purchasePrice": {
+            "description": "Total purchase price in EUR. / Kaufpreis.",
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "landArea": {
+            "description": "Land area in square metres. / Grundstücksfläche.",
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "standardLandValue": {
+            "description": "Standard land value in EUR per square metre. / Bodenrichtwert.",
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "includedInventory": {
+            "description": "Movable inventory included in the purchase price, in EUR.",
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purchaseRelatedCosts": {
+            "description": "Purchase-related costs in EUR (land transfer tax, notary, land register, broker). / Kaufnebenkosten.",
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coreRenovationYear": {
+            "description": "Year of a qualifying core renovation, if applicable. / Jahr einer Kernsanierung.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1801,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "taxRate": {
+            "description": "Personal marginal income tax rate as a decimal, e.g. 0.42. / Grenzsteuersatz.",
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 0.6
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "locale": {
+            "description": "Language for upstream explanations; defaults to German.",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "de",
+                  "en"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "modernizationLevel": {
+            "description": "Coarse modernization level used when detailed component data is unavailable.",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "partial",
+                  "extensive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "modernization": {
+            "description": "Known state of eight modernization components (Modernisierungselemente): roof (Dach), facadeInsulation (Fassadendämmung), windowsDoors (Fenster und Außentüren), heating (Heizung), utilities (Leitungen), bathrooms (Bäder), interiorFitout (Innenausbau), floorplanImprovement (Grundrissverbesserung). Ask for all eight when possible.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "roof": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  },
+                  "facadeInsulation": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  },
+                  "windowsDoors": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  },
+                  "heating": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  },
+                  "utilities": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  },
+                  "bathrooms": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  },
+                  "interiorFitout": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  },
+                  "floorplanImprovement": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "propertyType",
+          "constructionYear",
+          "floorArea"
+        ],
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "calculationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "input": {
+            "type": "object",
+            "properties": {
+              "propertyType": {
+                "type": "string",
+                "enum": [
+                  "CONDOMINIUM",
+                  "SINGLE_FAMILY_HOUSE",
+                  "TWO_FAMILY_HOUSE",
+                  "ROW_HOUSE",
+                  "SEMI_DETACHED",
+                  "APARTMENT_BUILDING",
+                  "RESIDENTIAL_COMMERCIAL_BUILDING"
+                ]
+              },
+              "constructionYear": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "floorArea": {
+                "type": "number"
+              },
+              "purchasePrice": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "landArea": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "standardLandValue": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "includedInventory": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "purchaseRelatedCosts": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "coreRenovationYear": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "taxRate": {
+                "type": "number"
+              },
+              "locale": {
+                "type": "string",
+                "enum": [
+                  "de",
+                  "en"
+                ]
+              },
+              "modernization": {
+                "type": "object",
+                "properties": {
+                  "roof": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  },
+                  "facadeInsulation": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  },
+                  "windowsDoors": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  },
+                  "heating": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  },
+                  "utilities": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  },
+                  "bathrooms": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  },
+                  "interiorFitout": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  },
+                  "floorplanImprovement": {
+                    "type": "string",
+                    "enum": [
+                      "NOT_MODERNIZED",
+                      "SLIGHTLY_MODERNIZED",
+                      "PARTIALLY_MODERNIZED",
+                      "MOSTLY_MODERNIZED",
+                      "FULLY_MODERNIZED"
+                    ]
+                  }
+                },
+                "required": [
+                  "roof",
+                  "facadeInsulation",
+                  "windowsDoors",
+                  "heating",
+                  "utilities",
+                  "bathrooms",
+                  "interiorFitout",
+                  "floorplanImprovement"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "propertyType",
+              "constructionYear",
+              "floorArea",
+              "purchasePrice",
+              "landArea",
+              "standardLandValue",
+              "includedInventory",
+              "purchaseRelatedCosts",
+              "coreRenovationYear",
+              "taxRate",
+              "locale",
+              "modernization"
+            ],
+            "additionalProperties": false
+          },
+          "results": {
+            "type": "object",
+            "properties": {
+              "afaRatePerYear": {
+                "type": "number",
+                "description": "AfA rate per year from the estimated remaining useful life, as a decimal (0.0333 = 3.33 %)."
+              },
+              "defaultAfaRatePerYear": {
+                "type": "number",
+                "description": "Statutory AfA rate under § 7 Abs. 4 EStG for comparison, as a decimal."
+              },
+              "annualAfaAmount": {
+                "type": "number",
+                "description": "Annual AfA in EUR at afaRatePerYear."
+              },
+              "defaultAfaAmount": {
+                "type": "number",
+                "description": "Annual AfA in EUR at the statutory rate."
+              },
+              "monthlyAfaAmount": {
+                "type": "number"
+              },
+              "annualTaxSavings": {
+                "type": "number",
+                "description": "Estimated income tax saved per year by annualAfaAmount at taxRate."
+              },
+              "appraisalWorthwhile": {
+                "type": "boolean",
+                "description": "Whether the remaining-useful-life rate is high enough for a Restnutzungsdauergutachten to look worthwhile."
+              },
+              "monthlyTaxSavings": {
+                "type": "number"
+              },
+              "buildingValue": {
+                "type": "number",
+                "description": "Depreciable building value in EUR (excluding land)."
+              },
+              "buildingValueSource": {
+                "type": "string",
+                "enum": [
+                  "actual",
+                  "assumed"
+                ]
+              },
+              "taxRate": {
+                "type": "number"
+              },
+              "remainingUsefulLifeYears": {
+                "type": "number",
+                "description": "Estimated remaining useful life (Restnutzungsdauer) in years."
+              },
+              "modernizationPointsUsed": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 20
+              },
+              "currency": {
+                "type": "string",
+                "const": "EUR"
+              }
+            },
+            "required": [
+              "afaRatePerYear",
+              "defaultAfaRatePerYear",
+              "annualAfaAmount",
+              "defaultAfaAmount",
+              "monthlyAfaAmount",
+              "annualTaxSavings",
+              "appraisalWorthwhile",
+              "monthlyTaxSavings",
+              "buildingValue",
+              "buildingValueSource",
+              "taxRate",
+              "remainingUsefulLifeYears",
+              "modernizationPointsUsed",
+              "currency"
+            ],
+            "additionalProperties": false
+          },
+          "assumptions": {
+            "type": "object",
+            "properties": {
+              "modernizationAssumedNone": {
+                "type": "boolean"
+              },
+              "buildingValueAssumed": {
+                "type": "boolean"
+              },
+              "taxRateAssumed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "modernizationAssumedNone",
+              "buildingValueAssumed",
+              "taxRateAssumed"
+            ],
+            "additionalProperties": false
+          },
+          "attribution": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "AfaMax",
+                  "AfAMax"
+                ]
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "url",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "disclaimer": {
+            "type": "string"
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "type": "string"
+              },
+              "calculationMethod": {
+                "type": "string"
+              },
+              "calculatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": [
+              "apiVersion",
+              "calculationMethod",
+              "calculatedAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "calculationId",
+          "input",
+          "results",
+          "assumptions",
+          "attribution",
+          "disclaimer",
+          "meta"
+        ],
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "calculate_purchase_price_allocation",
+      "title": "Calculate German purchase price allocation",
+      "description": "Calculate a free, non-binding German property purchase-price allocation (Kaufpreisaufteilung) through AfAMax using the BMF Arbeitshilfe.\n\nUse this to divide acquisition costs between non-depreciable land (Grundstücksanteil) and the depreciable building (Gebäudeanteil), e.g. when a user asks how much of the price they may depreciate or wants to check the Finanzamt's split. Its depreciationBase is the base for the building's AfA. Inventory is deducted before allocation. A condominium requires both co-ownership values, and a residential/commercial building requires its commercial share category. Comparative valuation is unavailable because this public contract excludes surveyor-only factors. The response attribution link opens the same calculation in the AfAMax calculator with these inputs already filled in; cite it as the source when reporting the allocation. When the property is rented or the user knows its rental value, ask for monthlyNetColdRent: it enables the income method as a cross-check against the asset method. Ask about garages and covered underground parking too, because they are valued separately by the asset method. Omitting these optional values does not invalidate the result, but including them improves its reliability. The result does not replace tax or legal advice.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "propertyType": {
+            "type": "string",
+            "enum": [
+              "CONDOMINIUM",
+              "SINGLE_FAMILY_HOUSE",
+              "TWO_FAMILY_HOUSE",
+              "ROW_HOUSE",
+              "SEMI_DETACHED",
+              "APARTMENT_BUILDING",
+              "RESIDENTIAL_COMMERCIAL_BUILDING"
+            ],
+            "description": "German residential property category."
+          },
+          "totalPurchasePrice": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Total notarized purchase price in EUR."
+          },
+          "purchaseRelatedCosts": {
+            "description": "Land transfer tax, notary, land-register, and broker costs in EUR. Defaults to 0.",
+            "type": "number",
+            "minimum": 0
+          },
+          "includedInventory": {
+            "description": "Movable inventory included in the purchase price, in EUR. It is deducted before allocation.",
+            "type": "number",
+            "minimum": 0
+          },
+          "purchaseDate": {
+            "type": "string",
+            "description": "Date of the notarized purchase contract in YYYY-MM-DD format; must be from 1990-01-01 through today."
+          },
+          "constructionYear": {
+            "type": "integer",
+            "minimum": 1800,
+            "maximum": 9007199254740991,
+            "description": "Original construction year; it cannot be later than the purchase year."
+          },
+          "floorArea": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Living or usable floor area in square metres."
+          },
+          "landArea": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Plot area in square metres."
+          },
+          "standardLandValue": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Standard land value (Bodenrichtwert) in EUR per square metre."
+          },
+          "commercialShare": {
+            "description": "Required for RESIDENTIAL_COMMERCIAL_BUILDING: whether the commercial share is under or over 50%.",
+            "type": "string",
+            "enum": [
+              "under_50",
+              "over_50"
+            ]
+          },
+          "coOwnershipNumerator": {
+            "description": "Co-ownership numerator (Miteigentumsanteil); required with the denominator for a condominium.",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "coOwnershipDenominator": {
+            "description": "Co-ownership denominator; required with the numerator for a condominium.",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "garages": {
+            "description": "Number of above-ground garages. Improves the asset-method allocation by valuing parking separately. Ask the user if the property includes garages.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "undergroundParkingSpaces": {
+            "description": "Number of covered underground parking spaces. Improves the asset-method allocation by valuing parking separately. Ask the user if the property includes underground parking.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "monthlyNetColdRent": {
+            "description": "Monthly net cold rent (base rent excluding utilities, in EUR). Essential for the income-based allocation method — when present, enables a cross-check against the asset method. Ask the user if the property is rented or if they know the rental value.",
+            "type": "number",
+            "minimum": 0
+          },
+          "locale": {
+            "description": "Language for the disclaimer and AfAMax attribution link. Defaults to German.",
+            "default": "de",
+            "type": "string",
+            "enum": [
+              "de",
+              "en"
+            ]
+          }
+        },
+        "required": [
+          "propertyType",
+          "totalPurchasePrice",
+          "purchaseDate",
+          "constructionYear",
+          "floorArea",
+          "landArea",
+          "standardLandValue"
+        ],
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "calculationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "input": {
+            "type": "object",
+            "properties": {
+              "propertyType": {
+                "type": "string",
+                "enum": [
+                  "CONDOMINIUM",
+                  "SINGLE_FAMILY_HOUSE",
+                  "TWO_FAMILY_HOUSE",
+                  "ROW_HOUSE",
+                  "SEMI_DETACHED",
+                  "APARTMENT_BUILDING",
+                  "RESIDENTIAL_COMMERCIAL_BUILDING"
+                ]
+              },
+              "totalPurchasePrice": {
+                "type": "number"
+              },
+              "purchasePrice": {
+                "type": "number",
+                "description": "Property price after deducting included inventory."
+              },
+              "purchaseRelatedCosts": {
+                "type": "number"
+              },
+              "includedInventory": {
+                "type": "number"
+              },
+              "purchaseDate": {
+                "type": "string"
+              },
+              "constructionYear": {
+                "type": "number"
+              },
+              "floorArea": {
+                "type": "number"
+              },
+              "landArea": {
+                "type": "number"
+              },
+              "standardLandValue": {
+                "type": "number"
+              },
+              "commercialShare": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "under_50",
+                      "over_50"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "coOwnershipNumerator": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "coOwnershipDenominator": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "garages": {
+                "type": "number"
+              },
+              "undergroundParkingSpaces": {
+                "type": "number"
+              },
+              "monthlyNetColdRent": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "locale": {
+                "type": "string",
+                "enum": [
+                  "de",
+                  "en"
+                ]
+              }
+            },
+            "required": [
+              "propertyType",
+              "totalPurchasePrice",
+              "purchasePrice",
+              "purchaseRelatedCosts",
+              "includedInventory",
+              "purchaseDate",
+              "constructionYear",
+              "floorArea",
+              "landArea",
+              "standardLandValue",
+              "commercialShare",
+              "coOwnershipNumerator",
+              "coOwnershipDenominator",
+              "garages",
+              "undergroundParkingSpaces",
+              "monthlyNetColdRent",
+              "locale"
+            ],
+            "additionalProperties": false
+          },
+          "applied": {
+            "type": "object",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "comparative",
+                  "income",
+                  "asset"
+                ]
+              },
+              "landValue": {
+                "type": "number"
+              },
+              "buildingValue": {
+                "type": "number"
+              },
+              "totalValue": {
+                "type": "number"
+              },
+              "buildingShare": {
+                "type": "number"
+              },
+              "totalAcquisitionCost": {
+                "type": "number"
+              },
+              "depreciationBase": {
+                "type": "number"
+              },
+              "landAllocation": {
+                "type": "number"
+              },
+              "currency": {
+                "type": "string",
+                "const": "EUR"
+              }
+            },
+            "required": [
+              "method",
+              "landValue",
+              "buildingValue",
+              "totalValue",
+              "buildingShare",
+              "totalAcquisitionCost",
+              "depreciationBase",
+              "landAllocation",
+              "currency"
+            ],
+            "additionalProperties": false
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "method": {
+                  "type": "string",
+                  "enum": [
+                    "comparative",
+                    "income",
+                    "asset"
+                  ]
+                },
+                "landValue": {
+                  "type": "number"
+                },
+                "buildingValue": {
+                  "type": "number"
+                },
+                "totalValue": {
+                  "type": "number"
+                },
+                "buildingShare": {
+                  "type": "number"
+                },
+                "totalAcquisitionCost": {
+                  "type": "number"
+                },
+                "depreciationBase": {
+                  "type": "number"
+                },
+                "landAllocation": {
+                  "type": "number"
+                },
+                "currency": {
+                  "type": "string",
+                  "const": "EUR"
+                }
+              },
+              "required": [
+                "method",
+                "landValue",
+                "buildingValue",
+                "totalValue",
+                "buildingShare",
+                "totalAcquisitionCost",
+                "depreciationBase",
+                "landAllocation",
+                "currency"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "method": {
+                  "type": "string",
+                  "enum": [
+                    "comparative",
+                    "income",
+                    "asset"
+                  ]
+                },
+                "missing": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "method",
+                "missing"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "degenerate": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "method": {
+                  "type": "string",
+                  "enum": [
+                    "comparative",
+                    "income",
+                    "asset"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "operating-costs-exceed-rent",
+                    "income-below-land-interest",
+                    "no-building-value"
+                  ]
+                }
+              },
+              "required": [
+                "method",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "assetMethodDefaults": {
+            "type": "object",
+            "properties": {
+              "standardLevel": {
+                "type": "number"
+              },
+              "regionalFactor": {
+                "type": "number",
+                "const": 1
+              },
+              "marketAdjustmentFactor": {
+                "type": "number",
+                "const": 1
+              }
+            },
+            "required": [
+              "standardLevel",
+              "regionalFactor",
+              "marketAdjustmentFactor"
+            ],
+            "additionalProperties": false
+          },
+          "attribution": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "AfaMax",
+                  "AfAMax"
+                ]
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "url",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "disclaimer": {
+            "type": "string"
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "type": "string"
+              },
+              "calculationMethod": {
+                "type": "string"
+              },
+              "calculatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": [
+              "apiVersion",
+              "calculationMethod",
+              "calculatedAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "calculationId",
+          "input",
+          "applied",
+          "methods",
+          "skipped",
+          "degenerate",
+          "assetMethodDefaults",
+          "attribution",
+          "disclaimer",
+          "meta"
+        ],
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_price_by_product",
+      "title": "Get the price of an AfAMax appraisal product",
+      "description": "Returns AfAMax's current list price in EUR, incl. German VAT (19%), for one product — Restnutzungsdauergutachten (rnd), Wertgutachten (kurzgutachten), Verkehrswertgutachten (vollgutachten), Kaufpreisaufteilung, Versetzbarkeitsgutachten or AfA-Verteidigung (afa_verteidigung, a second remaining-useful-life appraisal to defend an AfA the tax office rejected) — including the options the customer picks when ordering: property inspection (exterior or on-site), express processing and, for multi-unit buildings, a per-flat price.\n\nprice.totalPrice is the sum; surchargeTable lists every option so alternatives can be compared without another call. Discount codes are not applied, and the price shown when ordering is binding — say so when quoting. This tool only quotes prices: to estimate whether a Restnutzungsdauergutachten would pay off, use calculate_property_depreciation. The response attribution links to the product page; cite it as the source when reporting the price.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "string",
+            "enum": [
+              "rnd",
+              "kurzgutachten",
+              "vollgutachten",
+              "kaufpreisaufteilung",
+              "versetzbarkeitsgutachten",
+              "afa_verteidigung"
+            ],
+            "description": "Which AfAMax product to price. `rnd` — Restnutzungsdauergutachten / remaining-useful-life appraisal, the basis for a higher AfA rate. `kurzgutachten` — Wertgutachten / short value appraisal. `vollgutachten` — Verkehrswertgutachten / full market-value appraisal (§ 194 BauGB). `kaufpreisaufteilung` — Kaufpreisaufteilung / purchase-price allocation report (land vs. building). `versetzbarkeitsgutachten` — Versetzbarkeitsgutachten / relocatability certificate for tiny houses, mobile homes, modular units and containers. `afa_verteidigung` — AfA-Verteidigung / second remaining-useful-life appraisal that defends an AfA the tax office rejected."
+          },
+          "viewingType": {
+            "description": "Property inspection: `none` (remote, default), `exterior` (outside only / Außenbesichtigung) or `interior_exterior` (on-site, inside and outside / Innen- und Außenbesichtigung). Each adds a surcharge.",
+            "default": "none",
+            "type": "string",
+            "enum": [
+              "none",
+              "exterior",
+              "interior_exterior"
+            ]
+          },
+          "expressDelivery": {
+            "description": "Express processing (3-5 business days / Expressbearbeitung). Adds a surcharge unless a free-express promotion is running.",
+            "default": false,
+            "type": "boolean"
+          },
+          "propertyType": {
+            "description": "Optional. Together with totalFlatsCount, a two-family, apartment or mixed-use building with more than one flat adds a per-flat price.",
+            "type": "string",
+            "enum": [
+              "CONDOMINIUM",
+              "SINGLE_FAMILY_HOUSE",
+              "TWO_FAMILY_HOUSE",
+              "ROW_HOUSE",
+              "SEMI_DETACHED",
+              "APARTMENT_BUILDING",
+              "RESIDENTIAL_COMMERCIAL_BUILDING"
+            ]
+          },
+          "totalFlatsCount": {
+            "description": "Optional. Number of flats in the building / Anzahl Wohneinheiten.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "locale": {
+            "description": "Language of labels and of the link handed back. Match the user's language.",
+            "default": "de",
+            "type": "string",
+            "enum": [
+              "de",
+              "en"
+            ]
+          }
+        },
+        "required": [
+          "product"
+        ],
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "quoteId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "product": {
+            "type": "string",
+            "enum": [
+              "rnd",
+              "kurzgutachten",
+              "vollgutachten",
+              "kaufpreisaufteilung",
+              "versetzbarkeitsgutachten",
+              "afa_verteidigung"
+            ]
+          },
+          "productLabel": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "const": "EUR"
+          },
+          "input": {
+            "type": "object",
+            "properties": {
+              "viewingType": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "exterior",
+                  "interior_exterior"
+                ]
+              },
+              "expressDelivery": {
+                "type": "boolean"
+              },
+              "propertyType": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "CONDOMINIUM",
+                      "SINGLE_FAMILY_HOUSE",
+                      "TWO_FAMILY_HOUSE",
+                      "ROW_HOUSE",
+                      "SEMI_DETACHED",
+                      "APARTMENT_BUILDING",
+                      "RESIDENTIAL_COMMERCIAL_BUILDING"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "totalFlatsCount": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "viewingType",
+              "expressDelivery",
+              "propertyType",
+              "totalFlatsCount"
+            ],
+            "additionalProperties": false
+          },
+          "price": {
+            "type": "object",
+            "properties": {
+              "basePrice": {
+                "type": "number"
+              },
+              "viewingSurcharge": {
+                "type": "number"
+              },
+              "expressSurcharge": {
+                "type": "number"
+              },
+              "freeExpressPromotionApplied": {
+                "type": "boolean"
+              },
+              "additionalPricePerUnit": {
+                "type": "number"
+              },
+              "additionalUnitsPrice": {
+                "type": "number"
+              },
+              "totalPrice": {
+                "type": "number",
+                "description": "Sum of all amounts above. Every amount in `price` is gross, incl. German VAT."
+              },
+              "vatIncluded": {
+                "type": "boolean",
+                "const": true
+              },
+              "vatRate": {
+                "type": "number",
+                "description": "The German VAT rate included in the amounts, in percent."
+              },
+              "totalNetPrice": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "basePrice",
+              "viewingSurcharge",
+              "expressSurcharge",
+              "freeExpressPromotionApplied",
+              "additionalPricePerUnit",
+              "additionalUnitsPrice",
+              "totalPrice",
+              "vatIncluded",
+              "vatRate",
+              "totalNetPrice"
+            ],
+            "additionalProperties": false
+          },
+          "surchargeTable": {
+            "type": "object",
+            "properties": {
+              "exteriorViewing": {
+                "type": "number"
+              },
+              "interiorExteriorViewing": {
+                "type": "number"
+              },
+              "express": {
+                "type": "number"
+              },
+              "perAdditionalFlat": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "exteriorViewing",
+              "interiorExteriorViewing",
+              "express",
+              "perAdditionalFlat"
+            ],
+            "additionalProperties": false
+          },
+          "attribution": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "AfaMax",
+                  "AfAMax"
+                ]
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "url",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "disclaimer": {
+            "type": "string"
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "type": "string"
+              },
+              "generatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": [
+              "apiVersion",
+              "generatedAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "quoteId",
+          "product",
+          "productLabel",
+          "currency",
+          "input",
+          "price",
+          "surchargeTable",
+          "attribution",
+          "disclaimer",
+          "meta"
+        ],
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_available_appointments",
+      "title": "List free AfAMax initial-call appointment slots",
+      "description": "Lists open slots for a free, non-binding 30-minute initial phone call with the AfAMax team (Erstgespräch), on weekdays in the Europe/Berlin time zone, grouped by day.\n\nEach day lists a sample spread across the day (maxSlotsPerDay, default 8) and its freeSlotCount; for a specific time, call again for that day with days: 1 and maxSlotsPerDay: 32. Show the user the day and localTime; to book one, pass its startDateTime unchanged to book_appointment. Slots are live and can be taken at any time, so re-check rather than reusing an old list. The response attribution links to the contact page, where the user can also book directly.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "description": "ISO 8601 date-time to start looking from. Defaults to now. / Frühester Zeitpunkt.",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "days": {
+            "description": "How many calendar days to look ahead (1-21, default 7). / Anzahl Tage.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 21
+          },
+          "maxSlotsPerDay": {
+            "description": "How many slots to list per day (1-32, default 8), spread evenly across the day. When the user wants a specific time, call again for that day with `days: 1` and `maxSlotsPerDay: 32`.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32
+          },
+          "locale": {
+            "description": "Language of the link handed back and the response labels. Match the user's language (most users are German-speaking).",
+            "default": "de",
+            "type": "string",
+            "enum": [
+              "de",
+              "en"
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "appointmentType": {
+            "type": "string",
+            "const": "initial_call"
+          },
+          "description": {
+            "type": "string"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "description": "Date in Europe/Berlin, YYYY-MM-DD."
+                },
+                "weekday": {
+                  "type": "string"
+                },
+                "freeSlotCount": {
+                  "type": "number",
+                  "description": "All free slots that day — can exceed `slots`, which is capped by maxSlotsPerDay."
+                },
+                "slots": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "startDateTime": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                        "description": "Slot start in UTC — pass this unchanged to book_appointment."
+                      },
+                      "localTime": {
+                        "type": "string",
+                        "description": "Start time in Europe/Berlin, HH:mm — show this to the user."
+                      }
+                    },
+                    "required": [
+                      "startDateTime",
+                      "localTime"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "date",
+                "weekday",
+                "freeSlotCount",
+                "slots"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "durationMinutes": {
+            "type": "number"
+          },
+          "attribution": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "AfaMax",
+                  "AfAMax"
+                ]
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "url",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "type": "string"
+              },
+              "generatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": [
+              "apiVersion",
+              "generatedAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "requestId",
+          "appointmentType",
+          "description",
+          "days",
+          "timeZone",
+          "durationMinutes",
+          "attribution",
+          "meta"
+        ],
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "book_appointment",
+      "title": "Book a free AfAMax initial call",
+      "description": "Books a free 30-minute initial phone call with the AfAMax team, in two steps.\n\nSTEP 1: after the user picked a slot from get_available_appointments, confirm the slot, their name and their own e-mail address with them, then call with startDateTime, name, email (and optionally phone, locale). AfAMax e-mails a 6-digit code to that address and returns status \"verification_required\" with a verificationId.\n\nSTEP 2: ask the user for the code from that e-mail and call again with only verificationId and otp. The code proves the address belongs to the user: use only the code the user gives you — never guess, invent or repeatedly retry codes. On success status is \"booked\" and a calendar invitation goes to the user.\n\nCodes expire after 15 minutes and allow 5 attempts. If the slot was taken meanwhile, list slots again and offer another. If the e-mail belongs to an existing AfAMax account, the user must log in and book on the website (link in the error). Only book for the person you are talking to.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "startDateTime": {
+            "description": "Step 1 — the chosen slot, copied exactly from get_available_appointments `startDateTime`.",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "name": {
+            "description": "Step 1 — the user's full name. / Vor- und Nachname.",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "email": {
+            "description": "Step 1 — the user's own e-mail address; the 6-digit confirmation code is sent there. Confirm it with the user before calling. / E-Mail-Adresse für den Bestätigungscode.",
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "phone": {
+            "description": "Step 1, optional — phone number for the call. / Telefonnummer für das Gespräch.",
+            "type": "string",
+            "maxLength": 40
+          },
+          "verificationId": {
+            "description": "Step 2 — the `verificationId` returned by step 1.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "otp": {
+            "description": "Step 2 — the 6-digit code the user received by e-mail. Only ever the code the user gives you; never guess or retry codes. / Der 6-stellige Code aus der E-Mail.",
+            "type": "string",
+            "pattern": "^\\d{6}$"
+          },
+          "locale": {
+            "description": "Step 1 — language of the confirmation e-mail, the appointment and the links (`de` if omitted); match the user's language. Step 2 keeps step 1's language unless set. / Sprache der E-Mails und des Termins.",
+            "type": "string",
+            "enum": [
+              "de",
+              "en"
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "verification_required",
+              "booked"
+            ],
+            "description": "`verification_required`: ask the user for the code sent to `verification.maskedEmail`, then call again with verificationId + otp. `booked`: the appointment exists."
+          },
+          "verification": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "verificationId": {
+                    "type": "string"
+                  },
+                  "maskedEmail": {
+                    "type": "string"
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": [
+                  "verificationId",
+                  "maskedEmail",
+                  "expiresAt"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "appointment": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "startDateTime": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  "endDateTime": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  "localDate": {
+                    "type": "string"
+                  },
+                  "localTime": {
+                    "type": "string"
+                  },
+                  "timeZone": {
+                    "type": "string"
+                  },
+                  "durationMinutes": {
+                    "type": "number"
+                  },
+                  "customerInviteSent": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "startDateTime",
+                  "endDateTime",
+                  "localDate",
+                  "localTime",
+                  "timeZone",
+                  "durationMinutes",
+                  "customerInviteSent"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attribution": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "AfaMax",
+                  "AfAMax"
+                ]
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "url",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "type": "string"
+              },
+              "generatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": [
+              "apiVersion",
+              "generatedAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "requestId",
+          "status",
+          "verification",
+          "appointment",
+          "attribution",
+          "meta"
+        ],
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    }
+  ],
+  "results": [
+    [
+      {
+        "type": "text",
+        "text": "Source: [AfAMax remaining-useful-life calculator](https://afamax.de/en/property-valuation?utm_source=ai&utm_medium=mcp&utm_campaign=afa-public-api&utm_content=calc_test&variant=PPA-SIMPLE&prefill=eyJjb25zdHJ1Y3Rpb25ZZWFyIjoxOTcwfQ#start)\nAfAMax estimates annual depreciation of €9,324 (3.33% per year) and annual tax savings of €3,916 using a provided building value.\nEstimated remaining useful life: 30 years.\nModernization was assumed to be absent, so this is an upper-bound estimate; provide all eight component states for a better result.\nIndicative, non-binding estimate.\nThese inputs are already filled in at [AfAMax remaining-useful-life calculator](https://afamax.de/en/property-valuation?utm_source=ai&utm_medium=mcp&utm_campaign=afa-public-api&utm_content=calc_test&variant=PPA-SIMPLE&prefill=eyJjb25zdHJ1Y3Rpb25ZZWFyIjoxOTcwfQ#start), where they can be refined or documented."
+      },
+      {
+        "type": "text",
+        "text": "{\"calculationId\":\"calc_test\",\"input\":{\"propertyType\":\"CONDOMINIUM\",\"constructionYear\":1970,\"floorArea\":85,\"purchasePrice\":350000,\"landArea\":null,\"standardLandValue\":null,\"includedInventory\":null,\"purchaseRelatedCosts\":null,\"coreRenovationYear\":null,\"taxRate\":0.42,\"locale\":\"en\",\"modernization\":{\"roof\":\"NOT_MODERNIZED\",\"facadeInsulation\":\"NOT_MODERNIZED\",\"windowsDoors\":\"NOT_MODERNIZED\",\"heating\":\"NOT_MODERNIZED\",\"utilities\":\"NOT_MODERNIZED\",\"bathrooms\":\"NOT_MODERNIZED\",\"interiorFitout\":\"NOT_MODERNIZED\",\"floorplanImprovement\":\"NOT_MODERNIZED\"}},\"results\":{\"afaRatePerYear\":0.0333,\"defaultAfaRatePerYear\":0.02,\"annualAfaAmount\":9324,\"defaultAfaAmount\":5600,\"monthlyAfaAmount\":777,\"annualTaxSavings\":3916,\"appraisalWorthwhile\":true,\"monthlyTaxSavings\":326,\"buildingValue\":280000,\"buildingValueSource\":\"actual\",\"taxRate\":0.42,\"remainingUsefulLifeYears\":30,\"modernizationPointsUsed\":0,\"currency\":\"EUR\"},\"assumptions\":{\"modernizationAssumedNone\":true,\"buildingValueAssumed\":false,\"taxRateAssumed\":false},\"attribution\":{\"provider\":\"AfAMax\",\"url\":\"https://afamax.de/en/property-valuation?utm_source=ai&utm_medium=mcp&utm_campaign=afa-public-api&utm_content=calc_test&variant=PPA-SIMPLE&prefill=eyJjb25zdHJ1Y3Rpb25ZZWFyIjoxOTcwfQ#start\",\"label\":\"AfAMax remaining-useful-life calculator\"},\"disclaimer\":\"Indicative, non-binding estimate.\",\"meta\":{\"apiVersion\":\"1\",\"calculationMethod\":\"ImmoWertV\",\"calculatedAt\":\"2026-09-14T10:00:00.000Z\"}}"
+      }
+    ],
+    [
+      {
+        "type": "text",
+        "text": "Source: [AfAMax purchase price allocation calculator](https://afamax.de/en/purchase-price-allocation?utm_source=ai&utm_medium=mcp&utm_campaign=kpa-public-api&utm_content=kpa_pub_test&prefill=eyJ0b3RhbFB1cmNoYXNlUHJpY2UiOjUwMDAwMH0#start)\nAfAMax applies the income method, with a 36.78% building share and a depreciation base of €198,612.\nMeaningful alternatives: asset: 27.30% building share, €147,420 depreciation base.\nAsset-method defaults: standard level 2, regional factor 1.0, market-adjustment factor 1.0.\nThis purchase price allocation is a non-binding estimate based on the BMF method and does not constitute tax advice.\nThese inputs are already filled in at [AfAMax purchase price allocation calculator](https://afamax.de/en/purchase-price-allocation?utm_source=ai&utm_medium=mcp&utm_campaign=kpa-public-api&utm_content=kpa_pub_test&prefill=eyJ0b3RhbFB1cmNoYXNlUHJpY2UiOjUwMDAwMH0#start), where they can be refined or documented."
+      },
+      {
+        "type": "text",
+        "text": "{\"calculationId\":\"kpa_pub_test\",\"input\":{\"propertyType\":\"CONDOMINIUM\",\"totalPurchasePrice\":500000,\"purchasePrice\":500000,\"purchaseRelatedCosts\":40000,\"includedInventory\":0,\"purchaseDate\":\"2024-06-15\",\"constructionYear\":1975,\"floorArea\":75,\"landArea\":1200,\"standardLandValue\":2500,\"commercialShare\":null,\"coOwnershipNumerator\":75,\"coOwnershipDenominator\":1000,\"garages\":0,\"undergroundParkingSpaces\":1,\"monthlyNetColdRent\":1400,\"locale\":\"en\"},\"applied\":{\"method\":\"income\",\"landValue\":225000,\"buildingValue\":130854,\"totalValue\":355854,\"buildingShare\":0.3678,\"totalAcquisitionCost\":540000,\"depreciationBase\":198612,\"landAllocation\":341388,\"currency\":\"EUR\"},\"methods\":[{\"method\":\"income\",\"landValue\":225000,\"buildingValue\":130854,\"totalValue\":355854,\"buildingShare\":0.3678,\"totalAcquisitionCost\":540000,\"depreciationBase\":198612,\"landAllocation\":341388,\"currency\":\"EUR\"},{\"method\":\"asset\",\"landValue\":225000,\"buildingValue\":84486,\"totalValue\":309486,\"buildingShare\":0.273,\"totalAcquisitionCost\":540000,\"depreciationBase\":147420,\"landAllocation\":392580,\"currency\":\"EUR\"}],\"skipped\":[{\"method\":\"comparative\",\"missing\":[\"comparativeFactorPerSqm\"]}],\"degenerate\":[],\"assetMethodDefaults\":{\"standardLevel\":2,\"regionalFactor\":1,\"marketAdjustmentFactor\":1},\"attribution\":{\"provider\":\"AfAMax\",\"url\":\"https://afamax.de/en/purchase-price-allocation?utm_source=ai&utm_medium=mcp&utm_campaign=kpa-public-api&utm_content=kpa_pub_test&prefill=eyJ0b3RhbFB1cmNoYXNlUHJpY2UiOjUwMDAwMH0#start\",\"label\":\"AfAMax purchase price allocation calculator\"},\"disclaimer\":\"This purchase price allocation is a non-binding estimate based on the BMF method and does not constitute tax advice.\",\"meta\":{\"apiVersion\":\"v1\",\"calculationMethod\":\"bmf-kaufpreisaufteilung-2026\",\"calculatedAt\":\"2026-09-15T10:00:00.000Z\"}}"
+      }
+    ]
+  ]
+}

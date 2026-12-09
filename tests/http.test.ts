@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config/env.js";
-import { getClientIp } from "../src/transports/http.js";
+import type { AddressInfo } from "node:net";
+import { createLogger } from "../src/observability/logger.js";
+import type { AppraisalProvider } from "../src/providers/appraisal-provider.js";
+import { createHttpServer, getClientIp } from "../src/transports/http.js";
 
 describe("HTTP configuration", () => {
   it("requires the service token only for hosted HTTP", () => {
@@ -55,5 +58,53 @@ describe("HTTP configuration", () => {
       headers: { "x-real-ip": "attacker.invalid" },
     });
     expect(getClientIp(request)).toBeUndefined();
+  });
+});
+
+describe("HTTP routing", () => {
+  it("serves every tool on /mcp and only the calculations on /calculations", async () => {
+    const config = loadConfig("http", {
+      AFAMAX_SERVICE_TOKEN: "x".repeat(32),
+      PUBLIC_HOSTS: "localhost",
+    });
+    const { server, closeMcpHandler } = createHttpServer({
+      config,
+      logger: createLogger("error"),
+      provider: {} as AppraisalProvider,
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const { port } = server.address() as AddressInfo;
+    const listTools = async (path: string) => {
+      const response = await fetch(`http://localhost:${port}${path}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2025-06-18",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      });
+      const body = await response.text();
+      const json = JSON.parse(
+        body.startsWith("{") ? body : body.split("data: ")[1]!,
+      );
+      return json.result.tools.map((tool: { name: string }) => tool.name);
+    };
+    try {
+      expect(await listTools("/mcp")).toHaveLength(5);
+      expect(await listTools("/calculations")).toEqual([
+        "calculate_property_depreciation",
+        "calculate_purchase_price_allocation",
+      ]);
+      const missing = await fetch(`http://localhost:${port}/other`, {
+        method: "POST",
+      });
+      expect(missing.status).toBe(404);
+    } finally {
+      server.close();
+      await closeMcpHandler();
+    }
   });
 });

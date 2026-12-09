@@ -222,6 +222,24 @@ export const propertyDepreciationOutputSchema = z
   })
   .strict();
 
+/**
+ * The listing profile's output: `appraisalWorthwhile` reads as a recommendation to buy an
+ * appraisal, which the Anthropic connector directory treats as promotional.
+ */
+export const listingPropertyDepreciationOutputSchema =
+  propertyDepreciationOutputSchema.extend({
+    results: propertyDepreciationOutputSchema.shape.results.omit({
+      appraisalWorthwhile: true,
+    }),
+  });
+
+export function toListingPropertyDepreciationOutput(
+  output: PropertyDepreciationOutput,
+): z.infer<typeof listingPropertyDepreciationOutputSchema> {
+  const { appraisalWorthwhile: _omitted, ...results } = output.results;
+  return { ...output, results };
+}
+
 export type PropertyDepreciationInput = z.infer<
   typeof propertyDepreciationInputSchema
 >;
